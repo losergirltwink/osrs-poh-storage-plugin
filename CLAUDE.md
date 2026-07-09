@@ -50,6 +50,20 @@ independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
 - Live-tested and confirmed correct for all six: Treasure Chest 24, Armour Case 41, Magic
   Wardrobe 22, Cape Rack 1, Fancy Dress Box 22, Toy Box 127.
 
+## CSV export (`csv/CsvExportManager.java`)
+
+- Added as a dependency-free alternative/complement to the webhook, since it needs no external
+  service at all -- just local file I/O, so no opt-in warning is required (only 3rd-party-server
+  toggles need one).
+- `PohTrackerConfig.csvExportEnabled()` defaults to **true** (local-only, no privacy/consent
+  concern). Writes `stash-units.csv` and `costume-room.csv` to `RuneLite.RUNELITE_DIR/poh-tracker/`
+  every time the trackers report a change, same trigger point as the webhook sync
+  (`PohTrackerPlugin.onGameTick`).
+- Disk writes happen on a dedicated single-thread `ExecutorService`, never the client thread;
+  `shutdown()` calls `shutdownNow()` from `PohTrackerPlugin.shutDown()`.
+- Live-tested: confirmed correct item names and counts written for Treasure Chest (24) matching
+  the account's known contents.
+
 ## Webhook sync (`webhook/`)
 
 - `PohTrackerConfig.webhookEnabled()` is off by default with the required 3rd-party-server
@@ -58,13 +72,23 @@ independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
 - `WebhookSyncManager.sync()` builds a `PohSyncPayload` (player name, timestamp, secret, STASH
   built-status map, costume room item-name map -- item names resolved via `ItemManager` at
   payload-build time, not stored as names in the trackers themselves) and POSTs it via
-  `OkHttpClient.enqueue()` only when the serialized JSON differs from the last payload sent.
+  `OkHttpClient.enqueue()` only when the serialized JSON differs from the last payload sent. In
+  practice this dedup rarely triggers since the payload always includes a fresh timestamp.
 - `google-apps-script/Code.gs` is the receiver: clears and rewrites the `STASH Units` /
   `Costume Room` sheets in full on every sync (simple and correct since the plugin always sends
   full current state, not a diff), and checks the shared secret against a Script Property if one
   is configured.
-- **Not yet tested end-to-end** -- no real Google Sheet/Apps Script deployment has been exercised
-  against the plugin yet.
+- **Apps Script always returns HTTP 200**, even for its own application-level errors (e.g.
+  `{"status":"error","message":"invalid secret"}`) -- checking only the HTTP status code is not
+  enough to detect a rejected sync. `onResponse` logs the full response body at debug level (not
+  just a success/failure boolean) specifically so this class of silent failure is visible in the
+  client log.
+- **Live-tested end-to-end and confirmed working** against a real Google Sheet + Apps Script Web
+  App deployment: all six Costume Room containers and STASH built-status resynced successfully
+  (`{"status":"ok"}`), matching the same known-good counts as the local CSV/live-account tests.
+- Current test deployment intentionally runs with **no shared secret enforced** (Script Property
+  left unset) -- user's explicit choice for now, acceptable for a small private group sharing an
+  unlisted `/exec` URL. Revisit before wider distribution.
 
 ## Known open items / flags
 
@@ -74,6 +98,9 @@ independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
   this whole feature; resolved by precedent (DinkPlugin and other opt-in, self-reported,
   own-account-only webhook plugins are accepted) rather than certainty -- worth a final check
   against current Hub review policy before submitting.
+- Webhook shared-secret is currently unenforced (see above) -- fine for now, but if the sheet is
+  ever shared more widely, set `SHARED_SECRET` in Apps Script Script Properties and match it in
+  the plugin's "Webhook shared secret" config field.
 
 ## Dev/testing workflow notes
 

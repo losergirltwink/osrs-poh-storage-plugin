@@ -2,6 +2,7 @@ package com.losergirltwink.pohtracker;
 
 import com.google.inject.Provides;
 import com.losergirltwink.pohtracker.costumeroom.CostumeRoomTracker;
+import com.losergirltwink.pohtracker.csv.CsvExportManager;
 import com.losergirltwink.pohtracker.stash.StashUnitTracker;
 import com.losergirltwink.pohtracker.webhook.WebhookSyncManager;
 import javax.inject.Inject;
@@ -38,6 +39,9 @@ public class PohTrackerPlugin extends Plugin
 	@Inject
 	private WebhookSyncManager webhookSyncManager;
 
+	@Inject
+	private CsvExportManager csvExportManager;
+
 	@Override
 	protected void startUp() throws Exception
 	{
@@ -47,6 +51,7 @@ public class PohTrackerPlugin extends Plugin
 	@Override
 	protected void shutDown() throws Exception
 	{
+		csvExportManager.shutdown();
 		log.debug("POH Tracker stopped!");
 	}
 
@@ -76,6 +81,7 @@ public class PohTrackerPlugin extends Plugin
 
 		if (stashChanged || costumeRoomChanged)
 		{
+			csvExportManager.export(stashUnitTracker.getBuiltStatus(), costumeRoomTracker.getStoredItems());
 			webhookSyncManager.sync(stashUnitTracker.getBuiltStatus(), costumeRoomTracker.getStoredItems());
 		}
 	}

@@ -124,11 +124,16 @@ public class WebhookSyncManager
 			@Override
 			public void onResponse(Call call, Response response) throws IOException
 			{
-				try (ResponseBody ignored = response.body())
+				try (ResponseBody responseBody = response.body())
 				{
+					String bodyText = responseBody != null ? responseBody.string() : "";
 					if (!response.isSuccessful())
 					{
-						log.warn("POH sync webhook returned HTTP {}", response.code());
+						log.warn("POH sync webhook returned HTTP {}: {}", response.code(), bodyText);
+					}
+					else
+					{
+						log.debug("POH sync webhook response: {}", bodyText);
 					}
 				}
 			}
