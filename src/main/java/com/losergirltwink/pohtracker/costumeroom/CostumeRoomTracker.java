@@ -40,8 +40,12 @@ public class CostumeRoomTracker
 		ObjectID.POH_COS_ROOM_TRESURE_CHEST_HOTSPOT
 	);
 
-	/** Ticks a click is trusted to still be the cause of a subsequent widget load. */
-	private static final int ATTRIBUTION_WINDOW_TICKS = 1;
+	/**
+	 * Ticks a click is trusted to still be the cause of a subsequent widget load. Generous because
+	 * opening a container plays an animation (observed ~3-5s, i.e. several ticks) before the
+	 * browsing widget actually loads.
+	 */
+	private static final int ATTRIBUTION_WINDOW_TICKS = 15;
 
 	@Inject
 	private Client client;
@@ -58,6 +62,9 @@ public class CostumeRoomTracker
 		{
 			return;
 		}
+
+		log.debug("Game object clicked: id={}, action={}, option={}, target={}",
+			event.getId(), event.getMenuAction(), event.getMenuOption(), event.getMenuTarget());
 
 		if (TREASURE_CHEST_OBJECT_IDS.contains(event.getId()))
 		{
@@ -97,17 +104,20 @@ public class CostumeRoomTracker
 		CostumeRoomContainer container = pendingContainer;
 		pendingContainer = null;
 
-		Widget itemsContainer = client.getWidget(InterfaceID.PohCostumes.ITEMS_CONTAINER);
-		if (itemsContainer == null)
+		Widget items = client.getWidget(InterfaceID.PohCostumes.ITEMS);
+		if (items == null)
 		{
-			log.debug("Costume room items container widget not found for {}", container);
+			log.debug("Costume room items widget not found for {}", container);
 			return false;
 		}
 
 		List<Integer> itemIds = new ArrayList<>();
-		for (Widget child : itemsContainer.getDynamicChildren())
+		for (Widget child : items.getDynamicChildren())
 		{
-			if (child.getItemId() > 0)
+			// The widget renders a slot for every possible item this container could ever hold;
+			// unowned slots use the same itemId but are greyed out via opacity instead of being
+			// absent. Opacity 0 = fully rendered/owned, ~140 = greyed-out placeholder.
+			if (child.getItemId() > 0 && child.getOpacity() == 0)
 			{
 				itemIds.add(child.getItemId());
 			}
