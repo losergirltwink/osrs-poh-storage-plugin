@@ -9,6 +9,7 @@ public class PohSyncPayload
 {
 	String player;
 	String timestamp;
+	String secret;
 	Map<String, Boolean> stashUnitsBuilt;
 	Map<String, List<String>> costumeRoomItems;
 }

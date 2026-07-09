@@ -39,4 +39,18 @@ public interface PohTrackerConfig extends Config
 	{
 		return "";
 	}
+
+	@ConfigItem(
+		keyName = "webhookSecret",
+		name = "Webhook shared secret",
+		description = "Optional. Sent in every payload so your receiving script can reject requests that don't include it "
+			+ "-- recommended since the webhook URL itself has no authentication",
+		secret = true,
+		section = webhookSection,
+		position = 2
+	)
+	default String webhookSecret()
+	{
+		return "";
+	}
 }

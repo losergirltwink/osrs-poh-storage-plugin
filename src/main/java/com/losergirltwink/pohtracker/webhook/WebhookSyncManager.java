@@ -105,7 +105,7 @@ public class WebhookSyncManager
 			costumeRoom.put(entry.getKey().name(), itemNames);
 		}
 
-		return new PohSyncPayload(playerName, Instant.now().toString(), stashUnitsBuilt, costumeRoom);
+		return new PohSyncPayload(playerName, Instant.now().toString(), config.webhookSecret(), stashUnitsBuilt, costumeRoom);
 	}
 
 	private void send(String url, String json)
