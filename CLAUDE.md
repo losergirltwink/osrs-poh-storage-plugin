@@ -5,9 +5,11 @@
 Repo: git@github.com:losergirltwink/osrs-poh-storage-plugin.git (branch `main`).
 Package: `com.losergirltwink.pohtracker`. Config group: `poh-tracker`.
 
-Goal: read-only tracking of Player-Owned House storage (STASH units + Costume Room),
-opt-in synced to a Google Sheet via webhook, for a group ironman team. Deliberately
-independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
+Goal: read-only tracking of Player-Owned House storage (STASH units + Costume Room), exportable
+locally as CSV (on by default) and optionally synced to a Google Sheet via webhook (opt-in). Built
+for a group ironman team's need for visibility into the group's "banker" account's POH storage,
+but nothing about it is GIM-specific -- works the same for any account. Deliberately independent
+from christoabrown/group-ironmen-tracker (which doesn't cover POH).
 
 ## STASH units (`stash/StashUnitTracker.java`)
 
@@ -101,6 +103,25 @@ independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
 - Webhook shared-secret is currently unenforced (see above) -- fine for now, but if the sheet is
   ever shared more widely, set `SHARED_SECRET` in Apps Script Script Properties and match it in
   the plugin's "Webhook shared secret" config field.
+- **Multi-player support is not implemented and will actively break today.** `Code.gs`'s
+  `writeStashSheet`/`writeCostumeRoomSheet` unconditionally `sheet.clear()` the *entire* sheet and
+  rewrite it from the single incoming payload -- if two different group members' plugin instances
+  sync to the same Sheet, each sync wipes out the other player's rows. Since the actual use case is
+  a group (not a solo player), this needs fixing before more than one person points their plugin at
+  the same Sheet: either key rows by `payload.player` and only clear/replace that player's rows
+  (leaving others intact), or write each player to their own tab.
+- **Spreadsheet format/usability needs work for the "group storage" use case.** Right now the
+  Costume Room sheet is a flat, unfiltered item-name dump with no way to distinguish "worth
+  tracking for the group" from noise. Known gaps to address:
+  - No filtering of holiday/event items or untradeables -- for a "pure GIM group storage" view
+    (i.e. what's actually usable/tradeable within the group), there should be a config option to
+    exclude these rather than listing every stored item indiscriminately.
+  - No indication of item quantity, only presence (matters for stackables if any end up in scope).
+  - No sorting/grouping, frozen header row, or column widths set by the receiver script -- the
+    sheet is currently just whatever `appendRow`/`setValues` happens to produce.
+  - No distinction in the sheet between "last synced at X" (global) vs. "this specific item/unit
+    hasn't changed since Y" -- every row currently gets the same sync timestamp, which makes it
+    hard to tell what's stale vs. freshly changed at a glance.
 
 ## Dev/testing workflow notes
 
