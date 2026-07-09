@@ -3,6 +3,7 @@ package com.losergirltwink.pohtracker;
 import com.google.inject.Provides;
 import com.losergirltwink.pohtracker.costumeroom.CostumeRoomTracker;
 import com.losergirltwink.pohtracker.stash.StashUnitTracker;
+import com.losergirltwink.pohtracker.webhook.WebhookSyncManager;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
@@ -33,6 +34,9 @@ public class PohTrackerPlugin extends Plugin
 
 	@Inject
 	private CostumeRoomTracker costumeRoomTracker;
+
+	@Inject
+	private WebhookSyncManager webhookSyncManager;
 
 	@Override
 	protected void startUp() throws Exception
@@ -67,8 +71,13 @@ public class PohTrackerPlugin extends Plugin
 	@Subscribe
 	public void onGameTick(GameTick event)
 	{
-		stashUnitTracker.onGameTick();
-		costumeRoomTracker.onGameTick();
+		boolean stashChanged = stashUnitTracker.onGameTick();
+		boolean costumeRoomChanged = costumeRoomTracker.onGameTick();
+
+		if (stashChanged || costumeRoomChanged)
+		{
+			webhookSyncManager.sync(stashUnitTracker.getBuiltStatus(), costumeRoomTracker.getStoredItems());
+		}
 	}
 
 	@Subscribe

@@ -30,15 +30,19 @@ public class StashUnitTracker
 		recheckQueued = true;
 	}
 
-	public void onGameTick()
+	/**
+	 * @return true if a recheck ran (i.e. {@link #getBuiltStatus()} may have new data)
+	 */
+	public boolean onGameTick()
 	{
 		if (!recheckQueued)
 		{
-			return;
+			return false;
 		}
 
 		recheckQueued = false;
 		recheckAll();
+		return true;
 	}
 
 	private void recheckAll()

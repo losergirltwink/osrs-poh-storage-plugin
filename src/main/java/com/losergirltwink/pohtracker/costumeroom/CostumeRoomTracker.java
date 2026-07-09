@@ -74,11 +74,15 @@ public class CostumeRoomTracker
 		}
 	}
 
-	public void onGameTick()
+	/**
+	 * @return true if a container's contents were (re)read this tick (i.e. {@link #getStoredItems()}
+	 * may have new data)
+	 */
+	public boolean onGameTick()
 	{
 		if (!readQueued)
 		{
-			return;
+			return false;
 		}
 
 		readQueued = false;
@@ -87,7 +91,7 @@ public class CostumeRoomTracker
 		{
 			log.debug("Costume room widget loaded without a recent, known container click -- skipping attribution");
 			pendingContainer = null;
-			return;
+			return false;
 		}
 
 		CostumeRoomContainer container = pendingContainer;
@@ -97,7 +101,7 @@ public class CostumeRoomTracker
 		if (itemsContainer == null)
 		{
 			log.debug("Costume room items container widget not found for {}", container);
-			return;
+			return false;
 		}
 
 		List<Integer> itemIds = new ArrayList<>();
@@ -111,6 +115,7 @@ public class CostumeRoomTracker
 
 		storedItems.put(container, itemIds);
 		log.debug("Costume room [{}]: {} items", container, itemIds.size());
+		return true;
 	}
 
 	public Map<CostumeRoomContainer, List<Integer>> getStoredItems()
