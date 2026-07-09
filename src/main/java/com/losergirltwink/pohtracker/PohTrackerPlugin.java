@@ -1,6 +1,7 @@
 package com.losergirltwink.pohtracker;
 
 import com.google.inject.Provides;
+import com.losergirltwink.pohtracker.costumeroom.CostumeRoomTracker;
 import com.losergirltwink.pohtracker.stash.StashUnitTracker;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +10,8 @@ import net.runelite.api.GameState;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.WidgetLoaded;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
@@ -27,6 +30,9 @@ public class PohTrackerPlugin extends Plugin
 
 	@Inject
 	private StashUnitTracker stashUnitTracker;
+
+	@Inject
+	private CostumeRoomTracker costumeRoomTracker;
 
 	@Override
 	protected void startUp() throws Exception
@@ -62,6 +68,19 @@ public class PohTrackerPlugin extends Plugin
 	public void onGameTick(GameTick event)
 	{
 		stashUnitTracker.onGameTick();
+		costumeRoomTracker.onGameTick();
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		costumeRoomTracker.onMenuOptionClicked(event);
+	}
+
+	@Subscribe
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		costumeRoomTracker.onWidgetLoaded(event);
 	}
 
 	@Provides

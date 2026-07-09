@@ -1,0 +1,135 @@
+package com.losergirltwink.pohtracker.costumeroom;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.MenuAction;
+import net.runelite.api.gameval.InterfaceID;
+import net.runelite.api.gameval.ObjectID;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.WidgetLoaded;
+import net.runelite.api.widgets.Widget;
+
+/**
+ * All six Costume Room storage furniture pieces (Treasure Chest, Armour Case, Magic Wardrobe,
+ * Cape Rack, Fancy Dress Box, Toy Box) open the same shared {@code PohCostumes} widget interface
+ * -- the client only shows which container's contents to display based on which piece of
+ * furniture was interacted with. Since only Treasure Chest is wired up so far, an attribution
+ * guard (tick-based) prevents another container's widget load from being misattributed to
+ * Treasure Chest if it's opened without a matching click having just been observed.
+ */
+@Slf4j
+@Singleton
+public class CostumeRoomTracker
+{
+	private static final int COSTUME_ROOM_GROUP_ID = InterfaceID.PohCostumes.UNIVERSE >>> 16;
+
+	private static final Set<Integer> TREASURE_CHEST_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_OAK,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_OPEN_OAK,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_TEAK,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_OPEN_TEAK,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_MAHOGANY,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_OPEN_MAHOGANY,
+		ObjectID.POH_COS_ROOM_TRESURE_CHEST_HOTSPOT
+	);
+
+	/** Ticks a click is trusted to still be the cause of a subsequent widget load. */
+	private static final int ATTRIBUTION_WINDOW_TICKS = 1;
+
+	@Inject
+	private Client client;
+
+	private final Map<CostumeRoomContainer, List<Integer>> storedItems = new EnumMap<>(CostumeRoomContainer.class);
+
+	private CostumeRoomContainer pendingContainer;
+	private int pendingContainerTick = -1;
+	private boolean readQueued;
+
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		if (!isGameObjectAction(event.getMenuAction()))
+		{
+			return;
+		}
+
+		if (TREASURE_CHEST_OBJECT_IDS.contains(event.getId()))
+		{
+			pendingContainer = CostumeRoomContainer.TREASURE_CHEST;
+			pendingContainerTick = client.getTickCount();
+		}
+	}
+
+	public void onWidgetLoaded(WidgetLoaded event)
+	{
+		if (event.getGroupId() == COSTUME_ROOM_GROUP_ID)
+		{
+			readQueued = true;
+		}
+	}
+
+	public void onGameTick()
+	{
+		if (!readQueued)
+		{
+			return;
+		}
+
+		readQueued = false;
+
+		if (pendingContainer == null || client.getTickCount() - pendingContainerTick > ATTRIBUTION_WINDOW_TICKS)
+		{
+			log.debug("Costume room widget loaded without a recent, known container click -- skipping attribution");
+			pendingContainer = null;
+			return;
+		}
+
+		CostumeRoomContainer container = pendingContainer;
+		pendingContainer = null;
+
+		Widget itemsContainer = client.getWidget(InterfaceID.PohCostumes.ITEMS_CONTAINER);
+		if (itemsContainer == null)
+		{
+			log.debug("Costume room items container widget not found for {}", container);
+			return;
+		}
+
+		List<Integer> itemIds = new ArrayList<>();
+		for (Widget child : itemsContainer.getDynamicChildren())
+		{
+			if (child.getItemId() > 0)
+			{
+				itemIds.add(child.getItemId());
+			}
+		}
+
+		storedItems.put(container, itemIds);
+		log.debug("Costume room [{}]: {} items", container, itemIds.size());
+	}
+
+	public Map<CostumeRoomContainer, List<Integer>> getStoredItems()
+	{
+		return Map.copyOf(storedItems);
+	}
+
+	private static boolean isGameObjectAction(MenuAction menuAction)
+	{
+		switch (menuAction)
+		{
+			case GAME_OBJECT_FIRST_OPTION:
+			case GAME_OBJECT_SECOND_OPTION:
+			case GAME_OBJECT_THIRD_OPTION:
+			case GAME_OBJECT_FOURTH_OPTION:
+			case GAME_OBJECT_FIFTH_OPTION:
+				return true;
+			default:
+				return false;
+		}
+	}
+}
