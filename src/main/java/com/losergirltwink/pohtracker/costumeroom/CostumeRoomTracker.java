@@ -2,6 +2,7 @@ package com.losergirltwink.pohtracker.costumeroom;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,9 +21,10 @@ import net.runelite.api.widgets.Widget;
  * All six Costume Room storage furniture pieces (Treasure Chest, Armour Case, Magic Wardrobe,
  * Cape Rack, Fancy Dress Box, Toy Box) open the same shared {@code PohCostumes} widget interface
  * -- the client only shows which container's contents to display based on which piece of
- * furniture was interacted with. Since only Treasure Chest is wired up so far, an attribution
- * guard (tick-based) prevents another container's widget load from being misattributed to
- * Treasure Chest if it's opened without a matching click having just been observed.
+ * furniture was interacted with. An attribution guard (tick-based) tracks which container object
+ * was last clicked so a subsequent widget load can be attributed to the right one, and clears
+ * itself if too much time passes without a widget load (so a stray click doesn't get attributed
+ * to whatever container happens to open next).
  */
 @Slf4j
 @Singleton
@@ -39,6 +41,86 @@ public class CostumeRoomTracker
 		ObjectID.POH_COS_ROOM_TRESURE_CHEST_OPEN_MAHOGANY,
 		ObjectID.POH_COS_ROOM_TRESURE_CHEST_HOTSPOT
 	);
+
+	private static final Set<Integer> ARMOUR_CASE_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_OAK,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_OPEN_OAK,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_TEAK,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_OPEN_TEAK,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_MAHOGANY,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_OPEN_MAHOGANY,
+		ObjectID.POH_COS_ROOM_ARMOUR_CASE_HOTSPOT
+	);
+
+	private static final Set<Integer> MAGIC_WARDROBE_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_OAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_CARVED_OAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_CARVED_OAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_TEAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_TEAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_CARVED_TEAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_CARVED_TEAK,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_MAHOGANY,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_MAHOGANY,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_MAHOGANY_GILDED,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_MAHOGANY_GILDED,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_MARBLE,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_OPEN_MARBLE,
+		ObjectID.POH_COS_ROOM_MAGIC_WARDROBE_HOTSPOT
+	);
+
+	private static final Set<Integer> CAPE_RACK_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_CAPE_RACK_OAK,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_TEAK,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_MAHOGANY,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_MAHOGANY_GILDED,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_MARBLE,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_MAGIC_STONE,
+		ObjectID.POH_COS_ROOM_CAPE_RACK_HOTSPOT
+	);
+
+	private static final Set<Integer> FANCY_DRESS_BOX_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_OAK,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_OPEN_OAK,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_TEAK,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_OPEN_TEAK,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_MAHOGANY,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_OPEN_MAHOGANY,
+		ObjectID.POH_COS_ROOM_FANCY_DRESS_BOX_HOTSPOT
+	);
+
+	private static final Set<Integer> TOY_BOX_OBJECT_IDS = Set.of(
+		ObjectID.POH_COS_ROOM_TOY_BOX_OAK,
+		ObjectID.POH_COS_ROOM_TOY_BOX_OPEN_OAK,
+		ObjectID.POH_COS_ROOM_TOY_BOX_TEAK,
+		ObjectID.POH_COS_ROOM_TOY_BOX_OPEN_TEAK,
+		ObjectID.POH_COS_ROOM_TOY_BOX_MAHOGANY,
+		ObjectID.POH_COS_ROOM_TOY_BOX_OPEN_MAHOGANY,
+		ObjectID.POH_COS_ROOM_TOY_BOX_HOTSPOT
+	);
+
+	private static final Map<Integer, CostumeRoomContainer> OBJECT_ID_TO_CONTAINER = buildObjectIdToContainerMap();
+
+	private static Map<Integer, CostumeRoomContainer> buildObjectIdToContainerMap()
+	{
+		Map<Integer, CostumeRoomContainer> map = new HashMap<>();
+		mapContainer(map, CostumeRoomContainer.TREASURE_CHEST, TREASURE_CHEST_OBJECT_IDS);
+		mapContainer(map, CostumeRoomContainer.ARMOUR_CASE, ARMOUR_CASE_OBJECT_IDS);
+		mapContainer(map, CostumeRoomContainer.MAGIC_WARDROBE, MAGIC_WARDROBE_OBJECT_IDS);
+		mapContainer(map, CostumeRoomContainer.CAPE_RACK, CAPE_RACK_OBJECT_IDS);
+		mapContainer(map, CostumeRoomContainer.FANCY_DRESS_BOX, FANCY_DRESS_BOX_OBJECT_IDS);
+		mapContainer(map, CostumeRoomContainer.TOY_BOX, TOY_BOX_OBJECT_IDS);
+		return Map.copyOf(map);
+	}
+
+	private static void mapContainer(Map<Integer, CostumeRoomContainer> map, CostumeRoomContainer container, Set<Integer> objectIds)
+	{
+		for (int objectId : objectIds)
+		{
+			map.put(objectId, container);
+		}
+	}
 
 	/**
 	 * Ticks a click is trusted to still be the cause of a subsequent widget load. Generous because
@@ -66,9 +148,10 @@ public class CostumeRoomTracker
 		log.debug("Game object clicked: id={}, action={}, option={}, target={}",
 			event.getId(), event.getMenuAction(), event.getMenuOption(), event.getMenuTarget());
 
-		if (TREASURE_CHEST_OBJECT_IDS.contains(event.getId()))
+		CostumeRoomContainer container = OBJECT_ID_TO_CONTAINER.get(event.getId());
+		if (container != null)
 		{
-			pendingContainer = CostumeRoomContainer.TREASURE_CHEST;
+			pendingContainer = container;
 			pendingContainerTick = client.getTickCount();
 		}
 	}

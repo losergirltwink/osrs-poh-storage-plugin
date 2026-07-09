@@ -7,5 +7,10 @@ package com.losergirltwink.pohtracker.costumeroom;
  */
 public enum CostumeRoomContainer
 {
-	TREASURE_CHEST
+	TREASURE_CHEST,
+	ARMOUR_CASE,
+	MAGIC_WARDROBE,
+	CAPE_RACK,
+	FANCY_DRESS_BOX,
+	TOY_BOX
 }
