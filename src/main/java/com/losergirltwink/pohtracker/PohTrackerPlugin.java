@@ -1,9 +1,16 @@
 package com.losergirltwink.pohtracker;
 
 import com.google.inject.Provides;
+import com.losergirltwink.pohtracker.stash.StashUnitTracker;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.ChatMessageType;
+import net.runelite.api.GameState;
+import net.runelite.api.events.ChatMessage;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDescriptor;
 
@@ -13,8 +20,13 @@ import net.runelite.client.plugins.PluginDescriptor;
 )
 public class PohTrackerPlugin extends Plugin
 {
+	private static final String STASH_UNIT_BUILT_MESSAGE = "You build a STASH unit.";
+
 	@Inject
 	private PohTrackerConfig config;
+
+	@Inject
+	private StashUnitTracker stashUnitTracker;
 
 	@Override
 	protected void startUp() throws Exception
@@ -26,6 +38,30 @@ public class PohTrackerPlugin extends Plugin
 	protected void shutDown() throws Exception
 	{
 		log.debug("POH Tracker stopped!");
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() == GameState.LOGGED_IN)
+		{
+			stashUnitTracker.queueRecheck();
+		}
+	}
+
+	@Subscribe
+	public void onChatMessage(ChatMessage event)
+	{
+		if (event.getType() == ChatMessageType.SPAM && STASH_UNIT_BUILT_MESSAGE.equals(event.getMessage()))
+		{
+			stashUnitTracker.queueRecheck();
+		}
+	}
+
+	@Subscribe
+	public void onGameTick(GameTick event)
+	{
+		stashUnitTracker.onGameTick();
 	}
 
 	@Provides
