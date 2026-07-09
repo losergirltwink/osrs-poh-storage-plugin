@@ -1,1 +1,86 @@
 @AGENTS.md
+
+# POH Tracker — Project State & Findings
+
+Repo: git@github.com:losergirltwink/osrs-poh-storage-plugin.git (branch `main`).
+Package: `com.losergirltwink.pohtracker`. Config group: `poh-tracker`.
+
+Goal: read-only tracking of Player-Owned House storage (STASH units + Costume Room),
+opt-in synced to a Google Sheet via webhook, for a group ironman team. Deliberately
+independent from christoabrown/group-ironmen-tracker (which doesn't cover POH).
+
+## STASH units (`stash/StashUnitTracker.java`)
+
+- Built status comes from `net.runelite.api.ScriptID.WATSON_STASH_UNIT_CHECK` (1479),
+  called **per unit** (not one bitpacked call for all units): `client.runScript(WATSON_STASH_UNIT_CHECK,
+  objectId, 0, 0, 0)`, then read `client.getIntStack()[0] == 1`. Looped over all 119 units on
+  login and after the "You build a STASH unit." chat message, deferred to the next game tick.
+- Reuses `net.runelite.client.plugins.cluescrolls.clues.emote.STASHUnit` (the 119-unit enum
+  RuneLite's own Clue Scroll plugin uses) rather than a hand-copied list, since Jagex adds new
+  STASH units periodically and a hand-copied list would silently drift stale. Tradeoff: couples
+  us to an internal (not a published-stable API) class in another bundled plugin — if RuneLite
+  ever refactors/removes it, this breaks at compile time, not silently at runtime.
+- **Not implemented**: filled status. The script only reliably reports built state. Filled status
+  needs parsing Watson's noticeboard widget, and the group ID an older reference plugin used (493)
+  is unconfirmed against the current client — needs live verification with the Widget Inspector
+  before implementing.
+- Live-tested and confirmed correct (6/119 built, matched the account's real state).
+
+## Costume Room (`costumeroom/CostumeRoomTracker.java`, `CostumeRoomContainer.java`)
+
+- All six containers (Treasure Chest, Armour Case, Magic Wardrobe, Cape Rack, Fancy Dress Box,
+  Toy Box) open the **same shared widget interface**: `InterfaceID.PohCostumes` (group 675) /
+  `PohCostumesSide` (group 674). The client only differs in which container's contents to show
+  based on which piece of furniture was clicked — there's no widget-side signal for "which
+  container is this," so we track it ourselves: `onMenuOptionClicked` matches the clicked game
+  object's ID (from `ObjectID.POH_COS_ROOM_*` gameval constants, one set per container, mapped via
+  `OBJECT_ID_TO_CONTAINER`) and remembers it as `pendingContainer` until the next matching widget
+  load consumes it.
+- Item slots live in `InterfaceID.PohCostumes.ITEMS`'s **dynamic children** — NOT
+  `ITEMS_CONTAINER` (which turned out to hold only 2 non-item decoration children). Confirmed by
+  dumping static/dynamic/nested children of both against a real chest with known contents.
+- The widget renders a slot for **every item the container could ever hold**, not just what's
+  stored — unowned slots share the same `itemId` as owned ones but are greyed out via
+  `getOpacity()` (0 = owned/fully rendered, ~140 = unowned placeholder). Filtering on `itemId > 0`
+  alone overcounts massively (one test returned 141 vs. an actual ~24); the fix is
+  `itemId > 0 && opacity == 0`.
+- `ATTRIBUTION_WINDOW_TICKS = 15`: opening a container plays a multi-second animation before the
+  browsing widget actually loads, so a tight 1-tick window (the original assumption) dropped
+  every real attempt. 15 ticks (~9s) comfortably covers the observed 3-5s delay.
+- Live-tested and confirmed correct for all six: Treasure Chest 24, Armour Case 41, Magic
+  Wardrobe 22, Cape Rack 1, Fancy Dress Box 22, Toy Box 127.
+
+## Webhook sync (`webhook/`)
+
+- `PohTrackerConfig.webhookEnabled()` is off by default with the required 3rd-party-server
+  warning; `webhookUrl()` and optional `webhookSecret()` (sent in the payload so the receiving
+  script can reject unauthenticated requests -- the webhook URL itself has no auth).
+- `WebhookSyncManager.sync()` builds a `PohSyncPayload` (player name, timestamp, secret, STASH
+  built-status map, costume room item-name map -- item names resolved via `ItemManager` at
+  payload-build time, not stored as names in the trackers themselves) and POSTs it via
+  `OkHttpClient.enqueue()` only when the serialized JSON differs from the last payload sent.
+- `google-apps-script/Code.gs` is the receiver: clears and rewrites the `STASH Units` /
+  `Costume Room` sheets in full on every sync (simple and correct since the plugin always sends
+  full current state, not a diff), and checks the shared secret against a Script Property if one
+  is configured.
+- **Not yet tested end-to-end** -- no real Google Sheet/Apps Script deployment has been exercised
+  against the plugin yet.
+
+## Known open items / flags
+
+- STASH filled-status and the Watson noticeboard widget group ID (see above).
+- No Plugin Hub icon.png yet -- needed before actual Hub submission, not before local testing.
+- "No exposing player information over HTTP" (Jagex/Hub restriction) reads like it could cover
+  this whole feature; resolved by precedent (DinkPlugin and other opt-in, self-reported,
+  own-account-only webhook plugins are accepted) rather than certainty -- worth a final check
+  against current Hub review policy before submitting.
+
+## Dev/testing workflow notes
+
+- `./gradlew run` launches a real dev-mode RuneLite client with this plugin loaded from source.
+- This environment is WSL2: the official Windows RuneLite launcher and this WSL dev client use
+  **separate** `.runelite` profile directories. To log in with a Jagex account here: on Windows,
+  run `RuneLite (configure)`, add `--insecure-write-credentials` to Client arguments, log in
+  normally via the launcher (writes `credentials.properties` into the Windows `.runelite`), then
+  copy that file into the WSL side's `~/.runelite/credentials.properties` (chmod 600) before
+  running `./gradlew run` here.
